@@ -19,6 +19,8 @@ jobs:
         run: |
           try {
             .\install.ps1
+            reg.exe query "HKCR\CLSID\{7BEA6EDD-9C43-4584-A939-ED37F25B379D}" /s /reg:64
+            reg.exe query "HKCR\CLSID\{7BEA6EDD-9C43-4584-A939-ED37F25B379D}" /s /reg:32
             & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File .\tests\ComSmoke.ps1
             if ($LASTEXITCODE -ne 0) { throw '64-bit COM smoke test failed' }
             & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File .\tests\ComSmoke.ps1
