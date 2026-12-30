@@ -1,0 +1,51 @@
+name: Windows build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and regression-test
+        shell: powershell
+        run: .\build.ps1
+      - name: COM activation (32-bit and 64-bit)
+        shell: powershell
+        run: |
+          try {
+            .\install.ps1
+            & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File .\tests\ComSmoke.ps1
+            if ($LASTEXITCODE -ne 0) { throw '64-bit COM smoke test failed' }
+            & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File .\tests\ComSmoke.ps1
+            if ($LASTEXITCODE -ne 0) { throw '32-bit COM smoke test failed' }
+          } finally {
+            .\uninstall.ps1
+          }
+      - name: Package installer
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Path package\bin -Force | Out-Null
+          Copy-Item bin\OutlookSelectedExport.dll package\bin
+          Copy-Item Install.cmd, Uninstall.cmd, install.ps1, uninstall.ps1, README.md, LICENSE package
+          Copy-Item scripts package\scripts -Recurse
+          Compress-Archive -Path package\* -DestinationPath OutlookSelectedExport-v1.0.0.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OutlookSelectedExport-v1.0.0
+          path: OutlookSelectedExport-v1.0.0.zip
+      - name: Publish first versioned release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v1.0.0 --repo "${{ github.repository }}" 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create v1.0.0 OutlookSelectedExport-v1.0.0.zip --target "${{ github.sha }}" --title "Outlook Selected Export v1.0.0" --notes "Classic Outlook COM add-in. Close Outlook, extract the installer and run Install.cmd as a normal user. Automated format and COM activation tests passed; desktop Outlook integration requires manual verification."
+            if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
+          }
